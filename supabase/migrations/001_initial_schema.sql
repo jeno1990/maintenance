@@ -87,10 +87,22 @@ CREATE TABLE reminders (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE knowledge_categories (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  icon TEXT NOT NULL DEFAULT 'wrench',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE knowledge_entries (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  category_id UUID NOT NULL REFERENCES knowledge_categories(id),
   title TEXT NOT NULL,
   value TEXT NOT NULL,
+  details TEXT,
+  search_text TEXT,
   item_id UUID REFERENCES items(id),
   location_id UUID REFERENCES locations(id),
   tags TEXT[] NOT NULL DEFAULT '{}',
@@ -104,6 +116,7 @@ CREATE INDEX idx_adjustments_item ON inventory_adjustments(item_id);
 CREATE INDEX idx_tasks_status ON tasks(status);
 CREATE INDEX idx_tasks_assignee ON tasks(assignee_id);
 CREATE INDEX idx_notes_created ON notes(created_at DESC);
+CREATE INDEX idx_knowledge_category ON knowledge_entries(category_id);
 CREATE INDEX idx_knowledge_location ON knowledge_entries(location_id);
 CREATE INDEX idx_knowledge_item ON knowledge_entries(item_id);
 
@@ -133,6 +146,7 @@ ALTER TABLE inventory_adjustments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE reminders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE knowledge_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE knowledge_entries ENABLE ROW LEVEL SECURITY;
 
 -- Authenticated users can read all org data (single-org MVP)
@@ -144,6 +158,7 @@ CREATE POLICY "Authenticated read adjustments" ON inventory_adjustments FOR SELE
 CREATE POLICY "Authenticated read tasks" ON tasks FOR SELECT TO authenticated USING (true);
 CREATE POLICY "Authenticated read notes" ON notes FOR SELECT TO authenticated USING (true);
 CREATE POLICY "Authenticated read reminders" ON reminders FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Authenticated read knowledge categories" ON knowledge_categories FOR SELECT TO authenticated USING (true);
 CREATE POLICY "Authenticated read knowledge" ON knowledge_entries FOR SELECT TO authenticated USING (true);
 
 -- Write policies for staff

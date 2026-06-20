@@ -7,6 +7,7 @@ import {
   departments,
   items as seedItems,
   knowledgeEntries,
+  knowledgeCategories,
   locations,
   notes as seedNotes,
   reminders,
@@ -18,6 +19,7 @@ import type {
   InventoryAdjustment,
   Item,
   KnowledgeEntry,
+  KnowledgeCategory,
   Note,
   Reminder,
   Task,
@@ -32,7 +34,7 @@ import type {
   ITaskRepository,
 } from "../repositories/interfaces";
 
-const STORAGE_KEY = "frontlineops-mock-data";
+const STORAGE_KEY = "frontlineops-mock-data-v2";
 
 interface MockStore {
   items: Item[];
@@ -275,16 +277,53 @@ export class MockNoteRepository implements INoteRepository {
 }
 
 export class MockKnowledgeRepository implements IKnowledgeRepository {
-  async listEntries(query?: string) {
+  async listCategories() {
     const entries = loadStore().knowledgeEntries;
-    if (!query?.trim()) return entries;
-    const q = query.toLowerCase();
-    return entries.filter(
-      (e) =>
-        e.title.toLowerCase().includes(q) ||
-        e.value.toLowerCase().includes(q) ||
-        e.tags.some((t) => t.includes(q))
-    );
+    return knowledgeCategories.map((cat) => ({
+      ...cat,
+      entryCount: entries.filter((e) => e.categoryId === cat.id).length,
+    })) as (KnowledgeCategory & { entryCount: number })[];
+  }
+
+  async getCategory(id: string) {
+    return knowledgeCategories.find((c) => c.id === id || c.slug === id) ?? null;
+  }
+
+  private filterEntries(
+    entries: KnowledgeEntry[],
+    options?: { categoryId?: string; query?: string; tag?: string }
+  ) {
+    let result = entries;
+    if (options?.categoryId) {
+      const cat = knowledgeCategories.find(
+        (c) => c.id === options.categoryId || c.slug === options.categoryId
+      );
+      const resolvedId = cat?.id ?? options.categoryId;
+      result = result.filter((e) => e.categoryId === resolvedId);
+    }
+    if (options?.tag) {
+      result = result.filter((e) => e.tags.includes(options.tag!));
+    }
+    if (options?.query?.trim()) {
+      const q = options.query.toLowerCase();
+      result = result.filter(
+        (e) =>
+          e.title.toLowerCase().includes(q) ||
+          e.value.toLowerCase().includes(q) ||
+          (e.details?.toLowerCase().includes(q) ?? false) ||
+          (e.searchText?.toLowerCase().includes(q) ?? false) ||
+          e.tags.some((t) => t.includes(q))
+      );
+    }
+    return result.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+  }
+
+  async listEntries(options?: {
+    categoryId?: string;
+    query?: string;
+    tag?: string;
+  }) {
+    return this.filterEntries(loadStore().knowledgeEntries, options);
   }
 
   async getByLocation(locationId: string) {

@@ -1,91 +1,115 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ScanLine, Search } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, Search } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { BarcodeScanner } from "@/components/features/barcode-scanner";
+import { CategoryIcon } from "@/components/features/knowledge/category-icon";
+import { KnowledgeEntryCard } from "@/components/features/knowledge/entry-card";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useRepos } from "@/lib/api";
-import type { KnowledgeEntry } from "@/lib/api/types";
+import type { KnowledgeCategory, KnowledgeEntry } from "@/lib/api/types";
+
+type CategoryWithCount = KnowledgeCategory & { entryCount?: number };
 
 export default function KnowledgePage() {
   const repos = useRepos();
-  const [entries, setEntries] = useState<KnowledgeEntry[]>([]);
+  const [categories, setCategories] = useState<CategoryWithCount[]>([]);
+  const [globalResults, setGlobalResults] = useState<KnowledgeEntry[]>([]);
   const [query, setQuery] = useState("");
-  const [scannerOpen, setScannerOpen] = useState(false);
-
-  const search = async (q: string) => {
-    setQuery(q);
-    const results = await repos.knowledge.listEntries(q);
-    setEntries(results);
-  };
+  const [searching, setSearching] = useState(false);
 
   useEffect(() => {
-    repos.knowledge.listEntries().then(setEntries);
+    repos.knowledge.listCategories().then(setCategories);
   }, [repos]);
 
-  const handleScan = async (barcode: string) => {
-    const results = await repos.knowledge.searchByBarcode(barcode);
-    setEntries(results);
-    setQuery(barcode);
+  const handleSearch = async (q: string) => {
+    setQuery(q);
+    if (!q.trim()) {
+      setGlobalResults([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const results = await repos.knowledge.listEntries({ query: q });
+    setGlobalResults(results);
+    setSearching(false);
   };
 
+  const categoryName = (categoryId: string) =>
+    categories.find((c) => c.id === categoryId)?.name ?? "";
+
   return (
-    <AppShell
-      title="Knowledge"
-      action={
-        <button
-          onClick={() => setScannerOpen(true)}
-          className="flex h-10 items-center gap-1 rounded-xl bg-teal-600 px-3 text-sm font-semibold text-white"
-        >
-          <ScanLine className="h-4 w-4" />
-          Scan
-        </button>
-      }
-    >
-      <div className="relative mb-4">
+    <AppShell title="Knowledge Library">
+      <p className="mb-4 text-sm text-slate-600">
+        Quick reference for paint, locks, vendors, and specs — organized by topic,
+        not by room number.
+      </p>
+
+      <div className="relative mb-6">
         <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
         <Input
           className="pl-10"
-          placeholder="Search paint codes, filters..."
+          placeholder="Search everything — room 302, plumbing, SW 7008..."
           value={query}
-          onChange={(e) => search(e.target.value)}
+          onChange={(e) => handleSearch(e.target.value)}
         />
       </div>
 
-      <div className="space-y-3 md:grid md:grid-cols-2 md:gap-4 md:space-y-0 lg:grid-cols-3">
-        {entries.length === 0 ? (
-          <p className="py-8 text-center text-slate-500">
-            No knowledge entries found
+      {query.trim() ? (
+        <div className="space-y-3">
+          <p className="text-sm font-medium text-slate-500">
+            {searching
+              ? "Searching..."
+              : `${globalResults.length} result${globalResults.length !== 1 ? "s" : ""}`}
           </p>
-        ) : (
-          entries.map((entry) => (
-            <Card key={entry.id}>
-              <CardContent className="p-4">
-                <p className="font-semibold text-slate-900">{entry.title}</p>
-                <p className="mt-1 text-lg text-teal-800">{entry.value}</p>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {entry.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          ))
-        )}
-      </div>
-
-      <BarcodeScanner
-        open={scannerOpen}
-        onClose={() => setScannerOpen(false)}
-        onScan={handleScan}
-      />
+          {globalResults.length === 0 && !searching ? (
+            <p className="py-8 text-center text-slate-500">
+              No matches. Try a room number, vendor name, or paint code.
+            </p>
+          ) : (
+            <div className="space-y-3 md:grid md:grid-cols-2 md:gap-4 md:space-y-0">
+              {globalResults.map((entry) => (
+                <KnowledgeEntryCard
+                  key={entry.id}
+                  entry={entry}
+                  categoryName={categoryName(entry.categoryId)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {categories.map((cat) => (
+            <Link key={cat.id} href={`/knowledge/${cat.slug}`}>
+              <Card className="h-full transition-colors hover:border-teal-300 active:bg-slate-50">
+                <CardContent className="flex h-full flex-col p-4">
+                  <div className="mb-3 flex items-start justify-between">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-100">
+                      <CategoryIcon
+                        icon={cat.icon}
+                        className="h-6 w-6 text-teal-700"
+                      />
+                    </div>
+                    <ChevronRight className="h-5 w-5 text-slate-300" />
+                  </div>
+                  <p className="font-semibold text-slate-900">{cat.name}</p>
+                  <p className="mt-1 flex-1 text-sm text-slate-500">
+                    {cat.description}
+                  </p>
+                  {"entryCount" in cat && cat.entryCount !== undefined && (
+                    <p className="mt-3 text-xs font-medium text-teal-700">
+                      {cat.entryCount} entries
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      )}
     </AppShell>
   );
 }

@@ -100,10 +100,29 @@ export interface Reminder {
   createdAt: string;
 }
 
+export interface KnowledgeCategory {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  icon:
+    | "paint"
+    | "key"
+    | "truck"
+    | "wind"
+    | "droplets"
+    | "zap"
+    | "wrench";
+}
+
 export interface KnowledgeEntry {
   id: string;
+  categoryId: string;
   title: string;
   value: string;
+  details?: string;
+  /** Extra text for search — room numbers, aliases, vendor nicknames */
+  searchText?: string;
   itemId?: string;
   locationId?: string;
   tags: string[];

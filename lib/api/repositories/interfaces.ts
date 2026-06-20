@@ -4,6 +4,7 @@ import type {
   InventoryAdjustment,
   Item,
   KnowledgeEntry,
+  KnowledgeCategory,
   Location,
   Note,
   Reminder,
@@ -56,7 +57,13 @@ export interface INoteRepository {
 }
 
 export interface IKnowledgeRepository {
-  listEntries(query?: string): Promise<KnowledgeEntry[]>;
+  listCategories(): Promise<KnowledgeCategory[]>;
+  getCategory(id: string): Promise<KnowledgeCategory | null>;
+  listEntries(options?: {
+    categoryId?: string;
+    query?: string;
+    tag?: string;
+  }): Promise<KnowledgeEntry[]>;
   getByLocation(locationId: string): Promise<KnowledgeEntry[]>;
   getByItem(itemId: string): Promise<KnowledgeEntry[]>;
   searchByBarcode(barcode: string): Promise<KnowledgeEntry[]>;

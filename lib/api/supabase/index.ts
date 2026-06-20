@@ -7,6 +7,7 @@ import type {
   Item,
   ItemMetadata,
   KnowledgeEntry,
+  KnowledgeCategory,
   Location,
   Note,
   Reminder,
@@ -86,12 +87,25 @@ function mapNote(row: Record<string, unknown>): Note {
 function mapKnowledge(row: Record<string, unknown>): KnowledgeEntry {
   return {
     id: row.id as string,
+    categoryId: row.category_id as string,
     title: row.title as string,
     value: row.value as string,
+    details: row.details as string | undefined,
+    searchText: row.search_text as string | undefined,
     itemId: row.item_id as string | undefined,
     locationId: row.location_id as string | undefined,
     tags: (row.tags as string[]) ?? [],
     createdAt: row.created_at as string,
+  };
+}
+
+function mapKnowledgeCategory(row: Record<string, unknown>): KnowledgeCategory {
+  return {
+    id: row.id as string,
+    slug: row.slug as string,
+    name: row.name as string,
+    description: row.description as string,
+    icon: row.icon as KnowledgeCategory["icon"],
   };
 }
 
@@ -339,21 +353,53 @@ class SupabaseNoteRepository implements INoteRepository {
 class SupabaseKnowledgeRepository implements IKnowledgeRepository {
   private supabase = createClient();
 
-  async listEntries(query?: string) {
+  async listCategories() {
     const { data, error } = await this.supabase
-      .from("knowledge_entries")
+      .from("knowledge_categories")
       .select("*")
-      .order("title");
+      .order("name");
     if (error) throw error;
-    const entries = (data ?? []).map(mapKnowledge);
-    if (!query?.trim()) return entries;
-    const q = query.toLowerCase();
-    return entries.filter(
-      (e) =>
-        e.title.toLowerCase().includes(q) ||
-        e.value.toLowerCase().includes(q) ||
-        e.tags.some((t) => t.includes(q))
-    );
+    return (data ?? []).map(mapKnowledgeCategory);
+  }
+
+  async getCategory(id: string) {
+    const { data, error } = await this.supabase
+      .from("knowledge_categories")
+      .select("*")
+      .or(`id.eq.${id},slug.eq.${id}`)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? mapKnowledgeCategory(data) : null;
+  }
+
+  async listEntries(options?: {
+    categoryId?: string;
+    query?: string;
+    tag?: string;
+  }) {
+    let query = this.supabase.from("knowledge_entries").select("*").order("title");
+    if (options?.categoryId) {
+      const cat = await this.getCategory(options.categoryId);
+      query = query.eq("category_id", cat?.id ?? options.categoryId);
+    }
+    const { data, error } = await query;
+    if (error) throw error;
+    let entries = (data ?? []).map(mapKnowledge);
+    if (options?.tag) {
+      entries = entries.filter((e) => e.tags.includes(options.tag!));
+    }
+    if (options?.query?.trim()) {
+      const q = options.query.toLowerCase();
+      entries = entries.filter(
+        (e) =>
+          e.title.toLowerCase().includes(q) ||
+          e.value.toLowerCase().includes(q) ||
+          (e.details?.toLowerCase().includes(q) ?? false) ||
+          (e.searchText?.toLowerCase().includes(q) ?? false) ||
+          e.tags.some((t) => t.includes(q))
+      );
+    }
+    return entries;
   }
 
   async getByLocation(locationId: string) {
