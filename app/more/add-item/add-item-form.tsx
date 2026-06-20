@@ -6,6 +6,7 @@ import { Camera, Loader2, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { CategoryPicker } from "@/components/features/inventory/category-picker";
 import { Input } from "@/components/ui/input";
 import { useRepos } from "@/lib/api";
 import { DEFAULT_ITEM_IMAGE } from "@/lib/constants";
@@ -30,6 +31,8 @@ export function AddItemForm() {
     quantity: "0",
     departmentId: "",
     locationId: "",
+    categoryId: "",
+    subcategoryId: "",
   });
   const [aiUsed, setAiUsed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -39,15 +42,18 @@ export function AddItemForm() {
       repos.reference.listDepartments(),
       repos.reference.listLocations(),
       repos.reference.getCurrentUser(),
-    ]).then(([depts, locs, me]) => {
+      repos.inventory.listCategories(),
+    ]).then(([depts, locs, me, cats]) => {
       setDepartments(depts);
       setLocations(locs);
       setCurrentUser(me);
+      const defaultCat = cats.find((c) => c.slug === "electrical") ?? cats[0];
       setForm((f) => ({
         ...f,
         departmentId:
           depts.find((d) => d.slug === "maintenance")?.id ?? depts[0]?.id ?? "",
         locationId: locs[0]?.id ?? "",
+        categoryId: defaultCat?.id ?? "",
       }));
     });
   }, [repos]);
@@ -77,7 +83,14 @@ export function AddItemForm() {
   };
 
   const handleSave = async () => {
-    if (!form.name || !form.barcode || !currentUser) return;
+    if (
+      !form.name ||
+      !form.barcode ||
+      !form.categoryId ||
+      !form.subcategoryId ||
+      !currentUser
+    )
+      return;
     setSaving(true);
     try {
       await repos.inventory.createItem({
@@ -87,6 +100,8 @@ export function AddItemForm() {
         quantity: parseInt(form.quantity, 10) || 0,
         departmentId: form.departmentId,
         locationId: form.locationId,
+        categoryId: form.categoryId,
+        subcategoryId: form.subcategoryId,
         imageUrl: DEFAULT_ITEM_IMAGE,
         metadata: aiUsed ? { notes: "Added via AI photo" } : {},
       });
@@ -137,6 +152,23 @@ export function AddItemForm() {
       </Card>
 
       <div className="space-y-4 md:contents">
+        <div className="md:col-span-2">
+          <CategoryPicker
+            categoryId={form.categoryId}
+            subcategoryId={form.subcategoryId}
+            onCategoryChange={(categoryId) =>
+              setForm((f) => ({
+                ...f,
+                categoryId,
+                subcategoryId: "",
+              }))
+            }
+            onSubcategoryChange={(subcategoryId) =>
+              setForm((f) => ({ ...f, subcategoryId }))
+            }
+          />
+        </div>
+
         <div>
           <label className="mb-1 block text-sm font-medium">Name</label>
           <Input
@@ -192,7 +224,13 @@ export function AddItemForm() {
           size="lg"
           className="w-full md:col-span-2"
           onClick={handleSave}
-          disabled={!form.name || !form.barcode || saving}
+          disabled={
+            !form.name ||
+            !form.barcode ||
+            !form.categoryId ||
+            !form.subcategoryId ||
+            saving
+          }
         >
           {saving ? "Saving..." : "Save Item"}
         </Button>

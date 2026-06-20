@@ -27,6 +27,24 @@ CREATE TABLE profiles (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE inventory_categories (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  icon TEXT NOT NULL DEFAULT 'hammer',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE inventory_subcategories (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  category_id UUID NOT NULL REFERENCES inventory_categories(id),
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (category_id, slug)
+);
+
 CREATE TABLE items (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   name TEXT NOT NULL,
@@ -36,6 +54,8 @@ CREATE TABLE items (
   image_url TEXT,
   department_id UUID NOT NULL REFERENCES departments(id),
   location_id UUID NOT NULL REFERENCES locations(id),
+  category_id UUID NOT NULL REFERENCES inventory_categories(id),
+  subcategory_id UUID NOT NULL REFERENCES inventory_subcategories(id),
   metadata JSONB NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -110,6 +130,8 @@ CREATE TABLE knowledge_entries (
 );
 
 -- Indexes
+CREATE INDEX idx_items_category ON items(category_id);
+CREATE INDEX idx_items_subcategory ON items(subcategory_id);
 CREATE INDEX idx_items_barcode ON items(barcode);
 CREATE INDEX idx_items_department ON items(department_id);
 CREATE INDEX idx_adjustments_item ON inventory_adjustments(item_id);
@@ -141,6 +163,8 @@ CREATE TRIGGER tasks_updated_at
 ALTER TABLE departments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE locations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE inventory_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE inventory_subcategories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE inventory_adjustments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
@@ -153,6 +177,10 @@ ALTER TABLE knowledge_entries ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Authenticated read departments" ON departments FOR SELECT TO authenticated USING (true);
 CREATE POLICY "Authenticated read locations" ON locations FOR SELECT TO authenticated USING (true);
 CREATE POLICY "Authenticated read profiles" ON profiles FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Authenticated read inventory categories" ON inventory_categories FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Authenticated insert inventory categories" ON inventory_categories FOR INSERT TO authenticated WITH CHECK (true);
+CREATE POLICY "Authenticated read inventory subcategories" ON inventory_subcategories FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Authenticated insert inventory subcategories" ON inventory_subcategories FOR INSERT TO authenticated WITH CHECK (true);
 CREATE POLICY "Authenticated read items" ON items FOR SELECT TO authenticated USING (true);
 CREATE POLICY "Authenticated read adjustments" ON inventory_adjustments FOR SELECT TO authenticated USING (true);
 CREATE POLICY "Authenticated read tasks" ON tasks FOR SELECT TO authenticated USING (true);

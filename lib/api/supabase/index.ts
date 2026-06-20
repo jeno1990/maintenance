@@ -4,6 +4,8 @@ import type {
   ChecklistItem,
   Department,
   InventoryAdjustment,
+  InventoryCategory,
+  InventorySubcategory,
   Item,
   ItemMetadata,
   KnowledgeEntry,
@@ -34,6 +36,8 @@ function mapItem(row: Record<string, unknown>): Item {
     quantity: row.quantity as number,
     departmentId: row.department_id as string,
     locationId: row.location_id as string,
+    categoryId: row.category_id as string,
+    subcategoryId: row.subcategory_id as string,
     imageUrl: row.image_url as string | undefined,
     metadata: (row.metadata as ItemMetadata) ?? {},
     createdAt: row.created_at as string,
@@ -112,13 +116,133 @@ function mapKnowledgeCategory(row: Record<string, unknown>): KnowledgeCategory {
 class SupabaseInventoryRepository implements IInventoryRepository {
   private supabase = createClient();
 
-  async listItems() {
+  async listCategories() {
     const { data, error } = await this.supabase
-      .from("items")
+      .from("inventory_categories")
       .select("*")
       .order("name");
     if (error) throw error;
-    return (data ?? []).map(mapItem);
+    const cats = (data ?? []).map(
+      (row): InventoryCategory => ({
+        id: row.id as string,
+        slug: row.slug as string,
+        name: row.name as string,
+        description: row.description as string,
+        icon: row.icon as InventoryCategory["icon"],
+      })
+    );
+    const { data: items } = await this.supabase.from("items").select("category_id");
+    return cats.map((cat) => ({
+      ...cat,
+      itemCount: (items ?? []).filter((i) => i.category_id === cat.id).length,
+    }));
+  }
+
+  async getCategory(idOrSlug: string) {
+    const { data, error } = await this.supabase
+      .from("inventory_categories")
+      .select("*")
+      .or(`id.eq.${idOrSlug},slug.eq.${idOrSlug}`)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    return {
+      id: data.id as string,
+      slug: data.slug as string,
+      name: data.name as string,
+      description: data.description as string,
+      icon: data.icon as InventoryCategory["icon"],
+    };
+  }
+
+  async listSubcategories(categoryId: string) {
+    const cat = await this.getCategory(categoryId);
+    const { data, error } = await this.supabase
+      .from("inventory_subcategories")
+      .select("*")
+      .eq("category_id", cat?.id ?? categoryId)
+      .order("name");
+    if (error) throw error;
+    return (data ?? []).map(
+      (row): InventorySubcategory => ({
+        id: row.id as string,
+        categoryId: row.category_id as string,
+        slug: row.slug as string,
+        name: row.name as string,
+      })
+    );
+  }
+
+  async createCategory(data: { name: string; description?: string }) {
+    const slug = data.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const { data: row, error } = await this.supabase
+      .from("inventory_categories")
+      .insert({
+        name: data.name,
+        slug,
+        description: data.description ?? "",
+        icon: "hammer",
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return {
+      id: row.id as string,
+      slug: row.slug as string,
+      name: row.name as string,
+      description: row.description as string,
+      icon: row.icon as InventoryCategory["icon"],
+    };
+  }
+
+  async createSubcategory(categoryId: string, data: { name: string }) {
+    const cat = await this.getCategory(categoryId);
+    if (!cat) throw new Error("Category not found");
+    const slug = data.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const { data: row, error } = await this.supabase
+      .from("inventory_subcategories")
+      .insert({
+        category_id: cat.id,
+        name: data.name,
+        slug,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return {
+      id: row.id as string,
+      categoryId: row.category_id as string,
+      slug: row.slug as string,
+      name: row.name as string,
+    };
+  }
+
+  async listItems(filters?: {
+    categoryId?: string;
+    subcategoryId?: string;
+    query?: string;
+  }) {
+    let query = this.supabase.from("items").select("*").order("name");
+    if (filters?.categoryId) {
+      const cat = await this.getCategory(filters.categoryId);
+      query = query.eq("category_id", cat?.id ?? filters.categoryId);
+    }
+    if (filters?.subcategoryId) {
+      query = query.eq("subcategory_id", filters.subcategoryId);
+    }
+    const { data, error } = await query;
+    if (error) throw error;
+    let items = (data ?? []).map(mapItem);
+    if (filters?.query?.trim()) {
+      const q = filters.query.toLowerCase();
+      items = items.filter(
+        (i) =>
+          i.name.toLowerCase().includes(q) ||
+          i.barcode.toLowerCase().includes(q) ||
+          i.manufacturer.toLowerCase().includes(q)
+      );
+    }
+    return items;
   }
 
   async getItem(id: string) {
@@ -193,6 +317,8 @@ class SupabaseInventoryRepository implements IInventoryRepository {
         quantity: data.quantity,
         department_id: data.departmentId,
         location_id: data.locationId,
+        category_id: data.categoryId,
+        subcategory_id: data.subcategoryId,
         image_url: data.imageUrl,
         metadata: data.metadata,
       })

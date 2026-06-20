@@ -26,6 +26,21 @@ export interface User {
   departmentId: string;
 }
 
+export interface InventoryCategory {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  icon: "zap" | "droplets" | "paintbrush" | "wind" | "sofa" | "wrench" | "hammer";
+}
+
+export interface InventorySubcategory {
+  id: string;
+  categoryId: string;
+  slug: string;
+  name: string;
+}
+
 export interface ItemMetadata {
   paintCode?: string;
   filterType?: string;
@@ -42,6 +57,8 @@ export interface Item {
   quantity: number;
   departmentId: string;
   locationId: string;
+  categoryId: string;
+  subcategoryId: string;
   imageUrl?: string;
   metadata: ItemMetadata;
   createdAt: string;

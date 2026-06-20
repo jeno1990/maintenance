@@ -34,6 +34,8 @@ export function ItemDetail() {
   const [locations, setLocations] = useState<Location[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [categoryName, setCategoryName] = useState<string>("");
+  const [subcategoryName, setSubcategoryName] = useState<string>("");
   const [pendingDelta, setPendingDelta] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -53,6 +55,16 @@ export function ItemDetail() {
     setLocations(locs);
     setUsers(userList);
     setCurrentUser(me);
+    if (itemData?.categoryId) {
+      const [cat, subs] = await Promise.all([
+        repos.inventory.getCategory(itemData.categoryId),
+        repos.inventory.listSubcategories(itemData.categoryId),
+      ]);
+      setCategoryName(cat?.name ?? "");
+      setSubcategoryName(
+        subs.find((s) => s.id === itemData.subcategoryId)?.name ?? ""
+      );
+    }
   }, [repos, id]);
 
   useEffect(() => {
@@ -124,7 +136,10 @@ export function ItemDetail() {
                 <p className="text-sm text-slate-500">{item.manufacturer}</p>
                 <p className="font-mono text-sm text-slate-600">{item.barcode}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Badge>{dept?.name}</Badge>
+                  {categoryName && <Badge>{categoryName}</Badge>}
+                  {subcategoryName && (
+                    <Badge variant="secondary">{subcategoryName}</Badge>
+                  )}
                   <Badge variant="secondary">{loc?.name}</Badge>
                 </div>
               </div>

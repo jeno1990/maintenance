@@ -2,6 +2,8 @@ import type {
   AiIngestionResult,
   Department,
   InventoryAdjustment,
+  InventoryCategory,
+  InventorySubcategory,
   Item,
   KnowledgeEntry,
   KnowledgeCategory,
@@ -14,7 +16,19 @@ import type {
 } from "../types";
 
 export interface IInventoryRepository {
-  listItems(): Promise<Item[]>;
+  listCategories(): Promise<(InventoryCategory & { itemCount: number })[]>;
+  getCategory(idOrSlug: string): Promise<InventoryCategory | null>;
+  listSubcategories(categoryId: string): Promise<InventorySubcategory[]>;
+  createCategory(data: { name: string; description?: string }): Promise<InventoryCategory>;
+  createSubcategory(
+    categoryId: string,
+    data: { name: string }
+  ): Promise<InventorySubcategory>;
+  listItems(filters?: {
+    categoryId?: string;
+    subcategoryId?: string;
+    query?: string;
+  }): Promise<Item[]>;
   getItem(id: string): Promise<Item | null>;
   getItemByBarcode(barcode: string): Promise<Item | null>;
   adjustQuantity(

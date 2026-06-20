@@ -5,6 +5,8 @@ import {
   adjustments as seedAdjustments,
   CURRENT_USER_ID,
   departments,
+  inventoryCategories,
+  inventorySubcategories,
   items as seedItems,
   knowledgeEntries,
   knowledgeCategories,
@@ -17,6 +19,8 @@ import {
 import type {
   AiIngestionResult,
   InventoryAdjustment,
+  InventoryCategory,
+  InventorySubcategory,
   Item,
   KnowledgeEntry,
   KnowledgeCategory,
@@ -34,7 +38,7 @@ import type {
   ITaskRepository,
 } from "../repositories/interfaces";
 
-const STORAGE_KEY = "frontlineops-mock-data-v2";
+const STORAGE_KEY = "frontlineops-mock-data-v3";
 
 interface MockStore {
   items: Item[];
@@ -43,6 +47,23 @@ interface MockStore {
   notes: Note[];
   reminders: Reminder[];
   knowledgeEntries: KnowledgeEntry[];
+  customCategories: InventoryCategory[];
+  customSubcategories: InventorySubcategory[];
+}
+
+function slugify(name: string) {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function allCategories(store: MockStore): InventoryCategory[] {
+  return [...inventoryCategories, ...store.customCategories];
+}
+
+function allSubcategories(store: MockStore): InventorySubcategory[] {
+  return [...inventorySubcategories, ...store.customSubcategories];
 }
 
 function loadStore(): MockStore {
@@ -54,12 +75,19 @@ function loadStore(): MockStore {
       notes: [...seedNotes],
       reminders: [...reminders],
       knowledgeEntries: [...knowledgeEntries],
+      customCategories: [],
+      customSubcategories: [],
     };
   }
   const raw = localStorage.getItem(STORAGE_KEY);
   if (raw) {
     try {
-      return JSON.parse(raw) as MockStore;
+      const parsed = JSON.parse(raw) as MockStore;
+      return {
+        ...parsed,
+        customCategories: parsed.customCategories ?? [],
+        customSubcategories: parsed.customSubcategories ?? [],
+      };
     } catch {
       // fall through
     }
@@ -71,6 +99,8 @@ function loadStore(): MockStore {
     notes: [...seedNotes],
     reminders: [...reminders],
     knowledgeEntries: [...knowledgeEntries],
+    customCategories: [],
+    customSubcategories: [],
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
   return initial;
@@ -91,8 +121,89 @@ function withDefaultImage(item: Item): Item {
 }
 
 export class MockInventoryRepository implements IInventoryRepository {
-  async listItems() {
-    return loadStore().items.map(withDefaultImage);
+  async listCategories() {
+    const store = loadStore();
+    const cats = allCategories(store);
+    return cats
+      .map((cat) => ({
+        ...cat,
+        itemCount: store.items.filter((i) => i.categoryId === cat.id).length,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async getCategory(idOrSlug: string) {
+    const store = loadStore();
+    return (
+      allCategories(store).find(
+        (c) => c.id === idOrSlug || c.slug === idOrSlug
+      ) ?? null
+    );
+  }
+
+  async listSubcategories(categoryId: string) {
+    const store = loadStore();
+    const cat = await this.getCategory(categoryId);
+    const resolvedId = cat?.id ?? categoryId;
+    return allSubcategories(store)
+      .filter((s) => s.categoryId === resolvedId)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async createCategory(data: { name: string; description?: string }) {
+    const store = loadStore();
+    const slug = slugify(data.name);
+    const category: InventoryCategory = {
+      id: uid("cat-inv"),
+      slug,
+      name: data.name.trim(),
+      description: data.description?.trim() ?? "",
+      icon: "hammer",
+    };
+    store.customCategories.push(category);
+    saveStore(store);
+    return category;
+  }
+
+  async createSubcategory(categoryId: string, data: { name: string }) {
+    const store = loadStore();
+    const cat = await this.getCategory(categoryId);
+    if (!cat) throw new Error("Category not found");
+    const subcategory: InventorySubcategory = {
+      id: uid("sub-inv"),
+      categoryId: cat.id,
+      slug: slugify(data.name),
+      name: data.name.trim(),
+    };
+    store.customSubcategories.push(subcategory);
+    saveStore(store);
+    return subcategory;
+  }
+
+  async listItems(filters?: {
+    categoryId?: string;
+    subcategoryId?: string;
+    query?: string;
+  }) {
+    let result = loadStore().items.map(withDefaultImage);
+    if (filters?.categoryId) {
+      const cat = await this.getCategory(filters.categoryId);
+      const resolvedId = cat?.id ?? filters.categoryId;
+      result = result.filter((i) => i.categoryId === resolvedId);
+    }
+    if (filters?.subcategoryId) {
+      result = result.filter((i) => i.subcategoryId === filters.subcategoryId);
+    }
+    if (filters?.query?.trim()) {
+      const q = filters.query.toLowerCase();
+      result = result.filter(
+        (i) =>
+          i.name.toLowerCase().includes(q) ||
+          i.barcode.toLowerCase().includes(q) ||
+          i.manufacturer.toLowerCase().includes(q)
+      );
+    }
+    return result.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   async getItem(id: string) {
