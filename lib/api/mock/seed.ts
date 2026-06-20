@@ -9,6 +9,7 @@ import type {
   Task,
   User,
 } from "../types";
+import { DEFAULT_ITEM_IMAGE } from "@/lib/constants";
 
 export const CURRENT_USER_ID = "user-1";
 
@@ -53,7 +54,7 @@ export const users: User[] = [
   },
 ];
 
-export const items: Item[] = [
+const rawItems: Omit<Item, "imageUrl">[] = [
   {
     id: "item-1",
     name: "9V Door Lock Battery",
@@ -295,6 +296,11 @@ export const items: Item[] = [
     updatedAt: "2026-05-28T08:00:00Z",
   },
 ];
+
+export const items: Item[] = rawItems.map((item) => ({
+  ...item,
+  imageUrl: DEFAULT_ITEM_IMAGE,
+}));
 
 export const adjustments: InventoryAdjustment[] = [
   {

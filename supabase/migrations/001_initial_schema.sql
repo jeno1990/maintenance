@@ -33,6 +33,7 @@ CREATE TABLE items (
   manufacturer TEXT NOT NULL DEFAULT '',
   barcode TEXT NOT NULL UNIQUE,
   quantity INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+  image_url TEXT,
   department_id UUID NOT NULL REFERENCES departments(id),
   location_id UUID NOT NULL REFERENCES locations(id),
   metadata JSONB NOT NULL DEFAULT '{}',

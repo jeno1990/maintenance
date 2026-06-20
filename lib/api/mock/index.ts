@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_ITEM_IMAGE } from "@/lib/constants";
 import {
   adjustments as seedAdjustments,
   CURRENT_USER_ID,
@@ -83,22 +84,26 @@ function uid(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function withDefaultImage(item: Item): Item {
+  return { ...item, imageUrl: item.imageUrl ?? DEFAULT_ITEM_IMAGE };
+}
+
 export class MockInventoryRepository implements IInventoryRepository {
   async listItems() {
-    return loadStore().items;
+    return loadStore().items.map(withDefaultImage);
   }
 
   async getItem(id: string) {
-    return loadStore().items.find((i) => i.id === id) ?? null;
+    const item = loadStore().items.find((i) => i.id === id);
+    return item ? withDefaultImage(item) : null;
   }
 
   async getItemByBarcode(barcode: string) {
     const normalized = barcode.trim().toUpperCase();
-    return (
-      loadStore().items.find(
-        (i) => i.barcode.toUpperCase() === normalized
-      ) ?? null
+    const item = loadStore().items.find(
+      (i) => i.barcode.toUpperCase() === normalized
     );
+    return item ? withDefaultImage(item) : null;
   }
 
   async adjustQuantity(

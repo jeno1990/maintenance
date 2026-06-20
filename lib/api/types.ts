@@ -42,6 +42,7 @@ export interface Item {
   quantity: number;
   departmentId: string;
   locationId: string;
+  imageUrl?: string;
   metadata: ItemMetadata;
   createdAt: string;
   updatedAt: string;

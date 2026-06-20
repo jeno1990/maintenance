@@ -33,6 +33,7 @@ function mapItem(row: Record<string, unknown>): Item {
     quantity: row.quantity as number,
     departmentId: row.department_id as string,
     locationId: row.location_id as string,
+    imageUrl: row.image_url as string | undefined,
     metadata: (row.metadata as ItemMetadata) ?? {},
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
@@ -178,6 +179,7 @@ class SupabaseInventoryRepository implements IInventoryRepository {
         quantity: data.quantity,
         department_id: data.departmentId,
         location_id: data.locationId,
+        image_url: data.imageUrl,
         metadata: data.metadata,
       })
       .select()

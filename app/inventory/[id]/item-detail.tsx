@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Check, History, Minus, Plus } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
@@ -18,6 +19,7 @@ import type {
   User,
 } from "@/lib/api/types";
 import { formatRelativeTime } from "@/lib/utils";
+import { DEFAULT_ITEM_IMAGE } from "@/lib/constants";
 
 export function ItemDetail() {
   const { id } = useParams<{ id: string }>();
@@ -102,7 +104,19 @@ export function ItemDetail() {
 
   return (
     <AppShell title={item.name}>
-      <div className="space-y-4">
+      <div className="space-y-4 md:grid md:grid-cols-2 md:items-start md:gap-6 md:space-y-0">
+        <div className="relative aspect-square overflow-hidden rounded-2xl bg-slate-100 md:sticky md:top-24 md:aspect-[4/3]">
+          <Image
+            src={item.imageUrl ?? DEFAULT_ITEM_IMAGE}
+            alt={item.name}
+            fill
+            className="object-cover"
+            sizes="(max-width: 768px) 100vw, 400px"
+            priority
+          />
+        </div>
+
+        <div className="space-y-4">
         <Card>
           <CardContent className="p-4">
             <div className="flex items-start justify-between">
@@ -215,6 +229,7 @@ export function ItemDetail() {
             </CardContent>
           </Card>
         )}
+        </div>
       </div>
     </AppShell>
   );

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useRepos } from "@/lib/api";
+import { DEFAULT_ITEM_IMAGE } from "@/lib/constants";
 import type { AiIngestionResult, Department, Location } from "@/lib/api/types";
 
 export function AddItemForm() {
@@ -86,6 +87,7 @@ export function AddItemForm() {
         quantity: parseInt(form.quantity, 10) || 0,
         departmentId: form.departmentId,
         locationId: form.locationId,
+        imageUrl: DEFAULT_ITEM_IMAGE,
         metadata: aiUsed ? { notes: "Added via AI photo" } : {},
       });
       router.push("/inventory");
