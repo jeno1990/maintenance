@@ -1,0 +1,485 @@
+import { createClient } from "@/lib/supabase/client";
+import type {
+  AiIngestionResult,
+  ChecklistItem,
+  Department,
+  InventoryAdjustment,
+  Item,
+  ItemMetadata,
+  KnowledgeEntry,
+  Location,
+  Note,
+  Reminder,
+  Task,
+  TaskStatus,
+  User,
+} from "../types";
+import type {
+  IAiRepository,
+  IInventoryRepository,
+  IKnowledgeRepository,
+  INoteRepository,
+  IReferenceRepository,
+  ITaskRepository,
+  Repositories,
+} from "../repositories/interfaces";
+
+function mapItem(row: Record<string, unknown>): Item {
+  return {
+    id: row.id as string,
+    name: row.name as string,
+    manufacturer: row.manufacturer as string,
+    barcode: row.barcode as string,
+    quantity: row.quantity as number,
+    departmentId: row.department_id as string,
+    locationId: row.location_id as string,
+    metadata: (row.metadata as ItemMetadata) ?? {},
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+  };
+}
+
+function mapAdjustment(row: Record<string, unknown>): InventoryAdjustment {
+  return {
+    id: row.id as string,
+    itemId: row.item_id as string,
+    delta: row.delta as number,
+    quantityAfter: row.quantity_after as number,
+    userId: row.user_id as string,
+    note: row.note as string | undefined,
+    createdAt: row.created_at as string,
+  };
+}
+
+function mapTask(row: Record<string, unknown>): Task {
+  return {
+    id: row.id as string,
+    title: row.title as string,
+    description: row.description as string | undefined,
+    type: row.type as Task["type"],
+    status: row.status as TaskStatus,
+    departmentId: row.department_id as string,
+    locationId: row.location_id as string | undefined,
+    assigneeId: row.assignee_id as string | undefined,
+    createdById: row.created_by_id as string,
+    checklist: (row.checklist as ChecklistItem[]) ?? [],
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+    completedAt: row.completed_at as string | undefined,
+  };
+}
+
+function mapNote(row: Record<string, unknown>): Note {
+  return {
+    id: row.id as string,
+    body: row.body as string,
+    authorId: row.author_id as string,
+    targetUserId: row.target_user_id as string | undefined,
+    entityType: row.entity_type as Note["entityType"],
+    entityId: row.entity_id as string | undefined,
+    isHandover: row.is_handover as boolean,
+    createdAt: row.created_at as string,
+  };
+}
+
+function mapKnowledge(row: Record<string, unknown>): KnowledgeEntry {
+  return {
+    id: row.id as string,
+    title: row.title as string,
+    value: row.value as string,
+    itemId: row.item_id as string | undefined,
+    locationId: row.location_id as string | undefined,
+    tags: (row.tags as string[]) ?? [],
+    createdAt: row.created_at as string,
+  };
+}
+
+class SupabaseInventoryRepository implements IInventoryRepository {
+  private supabase = createClient();
+
+  async listItems() {
+    const { data, error } = await this.supabase
+      .from("items")
+      .select("*")
+      .order("name");
+    if (error) throw error;
+    return (data ?? []).map(mapItem);
+  }
+
+  async getItem(id: string) {
+    const { data, error } = await this.supabase
+      .from("items")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? mapItem(data) : null;
+  }
+
+  async getItemByBarcode(barcode: string) {
+    const { data, error } = await this.supabase
+      .from("items")
+      .select("*")
+      .ilike("barcode", barcode.trim())
+      .maybeSingle();
+    if (error) throw error;
+    return data ? mapItem(data) : null;
+  }
+
+  async adjustQuantity(
+    itemId: string,
+    delta: number,
+    userId: string,
+    note?: string
+  ) {
+    const item = await this.getItem(itemId);
+    if (!item) throw new Error("Item not found");
+
+    const quantityAfter = Math.max(0, item.quantity + delta);
+    const { error: updateError } = await this.supabase
+      .from("items")
+      .update({ quantity: quantityAfter })
+      .eq("id", itemId);
+    if (updateError) throw updateError;
+
+    const { data, error } = await this.supabase
+      .from("inventory_adjustments")
+      .insert({
+        item_id: itemId,
+        delta,
+        quantity_after: quantityAfter,
+        user_id: userId,
+        note,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return mapAdjustment(data);
+  }
+
+  async listAdjustments(itemId?: string) {
+    let query = this.supabase
+      .from("inventory_adjustments")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (itemId) query = query.eq("item_id", itemId);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data ?? []).map(mapAdjustment);
+  }
+
+  async createItem(data: Omit<Item, "id" | "createdAt" | "updatedAt">) {
+    const { data: row, error } = await this.supabase
+      .from("items")
+      .insert({
+        name: data.name,
+        manufacturer: data.manufacturer,
+        barcode: data.barcode,
+        quantity: data.quantity,
+        department_id: data.departmentId,
+        location_id: data.locationId,
+        metadata: data.metadata,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return mapItem(row);
+  }
+}
+
+class SupabaseTaskRepository implements ITaskRepository {
+  private supabase = createClient();
+
+  async listTasks(filters?: {
+    status?: TaskStatus;
+    assigneeId?: string;
+    type?: Task["type"];
+  }) {
+    let query = this.supabase
+      .from("tasks")
+      .select("*")
+      .order("updated_at", { ascending: false });
+    if (filters?.status) query = query.eq("status", filters.status);
+    if (filters?.assigneeId) query = query.eq("assignee_id", filters.assigneeId);
+    if (filters?.type) query = query.eq("type", filters.type);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data ?? []).map(mapTask);
+  }
+
+  async getTask(id: string) {
+    const { data, error } = await this.supabase
+      .from("tasks")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? mapTask(data) : null;
+  }
+
+  async createTask(
+    data: Omit<Task, "id" | "createdAt" | "updatedAt" | "completedAt">
+  ) {
+    const { data: row, error } = await this.supabase
+      .from("tasks")
+      .insert({
+        title: data.title,
+        description: data.description,
+        type: data.type,
+        status: data.status,
+        department_id: data.departmentId,
+        location_id: data.locationId,
+        assignee_id: data.assigneeId,
+        created_by_id: data.createdById,
+        checklist: data.checklist,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return mapTask(row);
+  }
+
+  async updateTask(id: string, updates: Partial<Task>) {
+    const payload: Record<string, unknown> = {};
+    if (updates.title !== undefined) payload.title = updates.title;
+    if (updates.description !== undefined) payload.description = updates.description;
+    if (updates.status !== undefined) payload.status = updates.status;
+    if (updates.assigneeId !== undefined) payload.assignee_id = updates.assigneeId;
+    if (updates.checklist !== undefined) payload.checklist = updates.checklist;
+    if (updates.completedAt !== undefined) payload.completed_at = updates.completedAt;
+    if (updates.status === "completed") payload.completed_at = new Date().toISOString();
+
+    const { data, error } = await this.supabase
+      .from("tasks")
+      .update(payload)
+      .eq("id", id)
+      .select()
+      .single();
+    if (error) throw error;
+    return mapTask(data);
+  }
+
+  async toggleChecklistItem(taskId: string, checklistItemId: string) {
+    const task = await this.getTask(taskId);
+    if (!task) throw new Error("Task not found");
+
+    const checklist = task.checklist.map((c) =>
+      c.id === checklistItemId ? { ...c, completed: !c.completed } : c
+    );
+    const allDone = checklist.length > 0 && checklist.every((c) => c.completed);
+    const updates: Partial<Task> = { checklist };
+    if (allDone) {
+      updates.status = "completed";
+      updates.completedAt = new Date().toISOString();
+    } else if (task.status === "open") {
+      updates.status = "in_progress";
+    }
+    return this.updateTask(taskId, updates);
+  }
+}
+
+class SupabaseNoteRepository implements INoteRepository {
+  private supabase = createClient();
+
+  async listNotes(filters?: {
+    handoverOnly?: boolean;
+    entityType?: Note["entityType"];
+    entityId?: string;
+  }) {
+    let query = this.supabase
+      .from("notes")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (filters?.handoverOnly) query = query.eq("is_handover", true);
+    if (filters?.entityType) query = query.eq("entity_type", filters.entityType);
+    if (filters?.entityId) query = query.eq("entity_id", filters.entityId);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data ?? []).map(mapNote);
+  }
+
+  async createNote(data: Omit<Note, "id" | "createdAt">) {
+    const { data: row, error } = await this.supabase
+      .from("notes")
+      .insert({
+        body: data.body,
+        author_id: data.authorId,
+        target_user_id: data.targetUserId,
+        entity_type: data.entityType,
+        entity_id: data.entityId,
+        is_handover: data.isHandover,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return mapNote(row);
+  }
+
+  async listReminders() {
+    const { data, error } = await this.supabase
+      .from("reminders")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map(
+      (row): Reminder => ({
+        id: row.id as string,
+        title: row.title as string,
+        body: row.body as string,
+        authorId: row.author_id as string,
+        expiresAt: row.expires_at as string | undefined,
+        createdAt: row.created_at as string,
+      })
+    );
+  }
+}
+
+class SupabaseKnowledgeRepository implements IKnowledgeRepository {
+  private supabase = createClient();
+
+  async listEntries(query?: string) {
+    const { data, error } = await this.supabase
+      .from("knowledge_entries")
+      .select("*")
+      .order("title");
+    if (error) throw error;
+    const entries = (data ?? []).map(mapKnowledge);
+    if (!query?.trim()) return entries;
+    const q = query.toLowerCase();
+    return entries.filter(
+      (e) =>
+        e.title.toLowerCase().includes(q) ||
+        e.value.toLowerCase().includes(q) ||
+        e.tags.some((t) => t.includes(q))
+    );
+  }
+
+  async getByLocation(locationId: string) {
+    const { data, error } = await this.supabase
+      .from("knowledge_entries")
+      .select("*")
+      .eq("location_id", locationId);
+    if (error) throw error;
+    return (data ?? []).map(mapKnowledge);
+  }
+
+  async getByItem(itemId: string) {
+    const { data, error } = await this.supabase
+      .from("knowledge_entries")
+      .select("*")
+      .eq("item_id", itemId);
+    if (error) throw error;
+    return (data ?? []).map(mapKnowledge);
+  }
+
+  async searchByBarcode(barcode: string) {
+    const supabase = createClient();
+    const { data: item } = await supabase
+      .from("items")
+      .select("id, location_id")
+      .ilike("barcode", barcode.trim())
+      .maybeSingle();
+    if (!item) return [];
+    const { data, error } = await supabase
+      .from("knowledge_entries")
+      .select("*")
+      .or(`item_id.eq.${item.id},location_id.eq.${item.location_id}`);
+    if (error) throw error;
+    return (data ?? []).map(mapKnowledge);
+  }
+}
+
+class SupabaseReferenceRepository implements IReferenceRepository {
+  private supabase = createClient();
+  private cachedUser: User | null = null;
+
+  async listDepartments() {
+    const { data, error } = await this.supabase.from("departments").select("*");
+    if (error) throw error;
+    return (data ?? []).map(
+      (row): Department => ({
+        id: row.id as string,
+        name: row.name as string,
+        slug: row.slug as Department["slug"],
+      })
+    );
+  }
+
+  async listLocations() {
+    const { data, error } = await this.supabase.from("locations").select("*");
+    if (error) throw error;
+    return (data ?? []).map(
+      (row): Location => ({
+        id: row.id as string,
+        name: row.name as string,
+        floor: row.floor as string | undefined,
+        building: row.building as string | undefined,
+      })
+    );
+  }
+
+  async listUsers() {
+    const { data, error } = await this.supabase.from("profiles").select("*");
+    if (error) throw error;
+    return (data ?? []).map(
+      (row): User => ({
+        id: row.id as string,
+        name: row.name as string,
+        email: row.email as string,
+        role: row.role as User["role"],
+        departmentId: row.department_id as string,
+      })
+    );
+  }
+
+  async getCurrentUser() {
+    if (this.cachedUser) return this.cachedUser;
+    const {
+      data: { user },
+    } = await this.supabase.auth.getUser();
+    if (!user) throw new Error("Not authenticated");
+
+    const { data, error } = await this.supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .single();
+    if (error) throw error;
+
+    this.cachedUser = {
+      id: data.id as string,
+      name: data.name as string,
+      email: data.email as string,
+      role: data.role as User["role"],
+      departmentId: data.department_id as string,
+    };
+    return this.cachedUser;
+  }
+}
+
+class SupabaseAiRepository implements IAiRepository {
+  private supabase = createClient();
+
+  async ingestImage(file: File): Promise<AiIngestionResult> {
+    const formData = new FormData();
+    formData.append("image", file);
+
+    const { data, error } = await this.supabase.functions.invoke(
+      "ingest-item-image",
+      { body: formData }
+    );
+    if (error) throw error;
+    return data as AiIngestionResult;
+  }
+}
+
+export function createSupabaseRepositories(): Repositories {
+  return {
+    inventory: new SupabaseInventoryRepository(),
+    tasks: new SupabaseTaskRepository(),
+    notes: new SupabaseNoteRepository(),
+    knowledge: new SupabaseKnowledgeRepository(),
+    reference: new SupabaseReferenceRepository(),
+    ai: new SupabaseAiRepository(),
+  };
+}

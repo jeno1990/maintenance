@@ -1,36 +1,74 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# FrontlineOps CMMS
 
-## Getting Started
+Mobile-first maintenance operations PWA. Phase 1 runs on mock data; Phase 2 connects to Supabase.
 
-First, run the development server:
+## Quick start
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) on your phone or browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Features (MVP)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Inventory** — barcode scan, +1/-1 stock in 3 taps, audit trail
+- **Tasks** — reactive quick-log and preventive PM checklists
+- **Notes** — targeted messages, entity-attached notes, shift handovers
+- **Knowledge** — paint codes, filter specs, room references
+- **Analytics** — weekly usage stats and CSV export
+- **AI add item** — photo capture with auto-filled fields (mock in Phase 1)
+- **Offline** — IndexedDB action queue with sync on reconnect
 
-## Learn More
+## Phase 2: Supabase setup
 
-To learn more about Next.js, take a look at the following resources:
+1. Create a free project at [supabase.com](https://supabase.com)
+2. Run [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql) in the SQL editor
+3. Copy `.env.example` to `.env.local` and add your project URL + anon key
+4. Deploy edge functions:
+   ```bash
+   supabase functions deploy ingest-item-image
+   supabase functions deploy sync-offline-batch
+   supabase secrets set GEMINI_API_KEY=your-key
+   ```
+5. Restart the dev server — the app auto-switches from mocks to Supabase
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## CI/CD (GitHub Actions)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Every push and pull request to `main` runs **lint** and **build** via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
-## Deploy on Vercel
+Production deploys run automatically via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) after CI passes on `main`. You can also trigger a deploy manually from the Actions tab.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### One-time setup
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Push this repo to GitHub.
+2. Create a Vercel project linked to the repo (or import manually once).
+3. Add these **GitHub repository secrets** (`Settings → Secrets and variables → Actions`):
+
+| Secret | Where to find it |
+|--------|------------------|
+| `VERCEL_TOKEN` | [vercel.com/account/tokens](https://vercel.com/account/tokens) |
+| `VERCEL_ORG_ID` | Vercel project → Settings → General |
+| `VERCEL_PROJECT_ID` | Vercel project → Settings → General |
+| `NEXT_PUBLIC_SUPABASE_URL` | Optional — only when using Supabase |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Optional — only when using Supabase |
+
+4. Merge to `main` — GitHub Actions builds and deploys automatically.
+
+No local `npx vercel` needed for routine deploys.
+
+## Responsive layout
+
+- **Mobile (< 768px):** bottom tab bar, narrow single-column layout, large tap targets
+- **Desktop (≥ 768px):** left sidebar navigation, wider content area (up to 1152px), multi-column card grids
+
+## Architecture
+
+- **Frontend:** Next.js 16, Tailwind, shadcn-style components, Serwist PWA
+- **Data layer:** Repository interfaces — swap mock ↔ Supabase without UI changes
+- **Offline:** Serwist caches app shell; IndexedDB queues mutations
+
+## Install as PWA
+
+On mobile: open the deployed URL → browser menu → "Add to Home Screen"
